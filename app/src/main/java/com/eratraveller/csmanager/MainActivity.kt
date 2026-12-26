@@ -23,19 +23,11 @@ import android.widget.ProgressBar
 class MainActivity : Activity() {
 
     // ============================================================
-    // REQUIRED: paste your deployed Google Apps Script Web App URL
-    // here. In the Apps Script editor: Deploy -> Manage deployments
-    // -> copy the URL that ends in /exec.
-    //
-    // Deployment must be set to "Execute as: Me" and
-    // "Who has access: Anyone" so the app loads straight to your
-    // own login screen without a Google account prompt.
+    // Your deployed Google Apps Script Web App URL
     // ============================================================
-    https://script.google.com/macros/s/AKfycbwuCLLGRTf2AlbLXinc-aOZKTs9Sc_t_5B4XpbdLKcPUBswkmAjYYHPjHZHKLGp_8s09w/exec
+    private val appUrl = "https://script.google.com/macros/s/AKfycbwuCLLGRTf2AlbLXinc-aOZKTs9Sc_t_5B4XpbdLKcPUBswkmAjYYHPjHZHKLGp_8s09w/exec"
 
     // Domains the app is allowed to navigate within the WebView itself.
-    // Anything else (maps links, tel:, mailto:, external sites) opens
-    // in the phone's own apps instead of hijacking this WebView.
     private val allowedHosts = listOf(
         "script.google.com",
         "script.googleusercontent.com",
@@ -72,20 +64,13 @@ class MainActivity : Activity() {
         settings.databaseEnabled = true
         settings.cacheMode = WebSettings.LOAD_DEFAULT
 
-        // Make the page render at the phone's actual width instead of a
-        // shrunken "desktop" view, and respect the page's own
-        // <meta name="viewport"> sizing.
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
 
-        // Keep pinch-zoom available for accessibility, but hide the
-        // on-screen +/- zoom buttons since the page is already responsive.
         settings.setSupportZoom(true)
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
 
-        // Ignore the phone's system font-size setting so layout stays
-        // consistent with what the responsive CSS expects.
         settings.textZoom = 100
 
         settings.allowFileAccess = false
@@ -100,10 +85,8 @@ class MainActivity : Activity() {
                 val host = uri.host ?: ""
 
                 val isAllowed = allowedHosts.any { host == it || host.endsWith(".$it") }
-                if (isAllowed) return false // let the WebView load it normally
+                if (isAllowed) return false
 
-                // Anything else (Google Maps links, tel:, mailto:, external
-                // sites) hands off to the phone's own app for that link.
                 return try {
                     startActivity(Intent(Intent.ACTION_VIEW, uri))
                     true
@@ -135,9 +118,6 @@ class MainActivity : Activity() {
             }
         }
 
-        // Without this, window.alert() / confirm() / prompt() in your app's
-        // JavaScript do nothing visible at all in a WebView — this is what
-        // makes delete confirmations and error messages actually appear.
         webView.webChromeClient = object : WebChromeClient() {
             override fun onJsAlert(
                 view: WebView?,
