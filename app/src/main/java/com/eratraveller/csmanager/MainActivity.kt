@@ -1,5 +1,4 @@
 package com.eratraveller.csmanager
-
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
@@ -32,7 +31,7 @@ class MainActivity : Activity() {
     // "Who has access: Anyone" so the app loads straight to your
     // own login screen without a Google account prompt.
     // ============================================================
-    private val appUrl = "https://script.google.com/macros/s/AKfycbwmrr3PJcII2JA839EYGJCnbwuknjmqyzgnePjxGxBggCxhlV2LKRyWEayfK2kEH9V5/exec"
+    https://script.google.com/macros/s/AKfycbwuCLLGRTf2AlbLXinc-aOZKTs9Sc_t_5B4XpbdLKcPUBswkmAjYYHPjHZHKLGp_8s09w/exec
 
     // Domains the app is allowed to navigate within the WebView itself.
     // Anything else (maps links, tel:, mailto:, external sites) opens
