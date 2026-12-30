@@ -26,7 +26,7 @@ class MainActivity : Activity() {
     // ============================================================
     // Your deployed Google Apps Script Web App URL
     // ============================================================
-    private val appUrl = "https://script.google.com/macros/s/AKfycbyn8eNX3tLHr5jQohJbQSymQmBLuC6T02vj3d425omAM-F54ZloEr_CSoWVAEkF2pDRjg/exec"
+    private val appUrl = "https://script.google.com/macros/s/AKfycbyRKfi0PJ8dwNGcHPzFl2iQzStoejM7Sj6f9nNkiULKh7PCV9N0ssE4JGXXXp4nsnU-Ww/exec"
 
     
     
