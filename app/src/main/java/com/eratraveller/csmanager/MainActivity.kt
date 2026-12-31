@@ -7,10 +7,14 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.view.KeyEvent
 import android.view.View
+import android.webkit.CookieManager
+import android.webkit.DownloadListener
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
+import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -20,19 +24,23 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ProgressBar
+import android.widget.Toast
 
 class MainActivity : Activity() {
 
     // ============================================================
     // Your deployed Google Apps Script Web App URL
     // ============================================================
-    private val appUrl = "https://script.google.com/macros/s/AKfycbyFnEqx3VnfGbe_FtEFfBul15r_JAsraw8o-WKgfrYzW-ev9711NuUCb6u9OTrAh_goEQ/exec"
+    private val appUrl =
+        "https://script.google.com/macros/s/AKfycbyFnEqx3VnfGbe_FtEFfBul15r_JAsraw8o-WKgfrYzW-ev9711NuUCb6u9OTrAh_goEQ/exec"
 
     // Domains the app is allowed to navigate within the WebView itself.
     private val allowedHosts = listOf(
         "script.google.com",
         "script.googleusercontent.com",
-        "accounts.google.com"
+        "accounts.google.com",
+        "wa.me",
+        "api.whatsapp.com"
     )
 
     private lateinit var webView: WebView
@@ -47,6 +55,10 @@ class MainActivity : Activity() {
         webView = findViewById(R.id.webView)
         progressBar = findViewById(R.id.progressBar)
         errorView = findViewById(R.id.errorView)
+
+        // Clear old cache so the newest Apps Script deployment loads
+        webView.clearCache(true)
+        webView.clearHistory()
 
         configureWebView()
 
@@ -76,6 +88,42 @@ class MainActivity : Activity() {
 
         settings.allowFileAccess = false
         settings.allowContentAccess = false
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+
+        // Allow window.open() and WhatsApp links
+        settings.javaScriptCanOpenWindowsAutomatically = true
+        settings.setSupportMultipleWindows(false)
+
+        // Enable cookies for Google login
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+
+        // Allow PDF downloads (Print -> PDF)
+        webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+            try {
+                val request = android.app.DownloadManager.Request(Uri.parse(url))
+                request.setMimeType(mimetype)
+                val cookies = CookieManager.getInstance().getCookie(url)
+                if (cookies != null) {
+                    request.addRequestHeader("cookie", cookies)
+                }
+                request.addRequestHeader("User-Agent", userAgent)
+                val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
+                request.setTitle(fileName)
+                request.allowScanningByMediaScanner()
+                request.setNotificationVisibility(
+                    android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                )
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+
+                val dm = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+                dm.enqueue(request)
+
+                Toast.makeText(applicationContext, "Downloading $fileName...", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(applicationContext, "Download failed: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        })
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
@@ -88,6 +136,7 @@ class MainActivity : Activity() {
                 val isAllowed = allowedHosts.any { host == it || host.endsWith(".$it") }
                 if (isAllowed) return false
 
+                // External link → open in system browser / WhatsApp
                 return try {
                     startActivity(Intent(Intent.ACTION_VIEW, uri))
                     true
@@ -181,5 +230,20 @@ class MainActivity : Activity() {
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        webView.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        webView.onResume()
+    }
+
+    override fun onDestroy() {
+        webView.destroy()
+        super.onDestroy()
     }
 }
