@@ -30,6 +30,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.Toast
+import androidx.core.content.FileProvider
 
 class MainActivity : Activity() {
 
@@ -61,7 +62,6 @@ class MainActivity : Activity() {
         progressBar = findViewById(R.id.progressBar)
         errorView = findViewById(R.id.errorView)
 
-        // Clear old cache so the new Apps Script deployment always loads
         webView.clearCache(true)
         webView.clearHistory()
 
@@ -95,18 +95,15 @@ class MainActivity : Activity() {
         settings.allowContentAccess = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
 
-        // Allow window.open() and WhatsApp links
         settings.javaScriptCanOpenWindowsAutomatically = true
         settings.setSupportMultipleWindows(false)
 
-        // Cookies for Google login
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 
-        // Add JS bridge: window.AndroidBridge.saveBase64Pdf(fileName, base64)
+        // JS bridge: window.AndroidBridge.*
         webView.addJavascriptInterface(WebAppInterface(), "AndroidBridge")
 
-        // HTTP/HTTPS download support (for non-blob URLs)
         webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
             if (!url.startsWith("http://") && !url.startsWith("https://")) {
                 Toast.makeText(applicationContext, "Unsupported URL: $url", Toast.LENGTH_SHORT).show()
@@ -142,11 +139,9 @@ class MainActivity : Activity() {
             ): Boolean {
                 val uri = request.url
                 val host = uri.host ?: ""
-
                 val isAllowed = allowedHosts.any { host == it || host.endsWith(".$it") }
                 if (isAllowed) return false
 
-                // External link → open in system browser / WhatsApp
                 return try {
                     startActivity(Intent(Intent.ACTION_VIEW, uri))
                     true
@@ -219,11 +214,6 @@ class MainActivity : Activity() {
         }
     }
 
-    /**
-     * JS bridge. From AppUI.html call:
-     *   AndroidBridge.saveBase64Pdf("Receipt_SO123.pdf", base64String)
-     * It saves the PDF to Downloads and opens the system "Open with / Share" chooser.
-     */
     inner class WebAppInterface {
 
         @JavascriptInterface
@@ -231,10 +221,9 @@ class MainActivity : Activity() {
             runOnUiThread {
                 try {
                     val bytes = Base64.decode(base64, Base64.DEFAULT)
-
                     val uri: Uri
+
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        // Android 10+ : use MediaStore Downloads (no permission needed)
                         val values = ContentValues().apply {
                             put(MediaStore.Downloads.DISPLAY_NAME, fileName)
                             put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
@@ -244,15 +233,16 @@ class MainActivity : Activity() {
                         uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)!!
                         resolver.openOutputStream(uri)?.use { it.write(bytes) }
                     } else {
-                        // Older Android
-                        val file = java.io.File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), fileName)
+                        val file = java.io.File(
+                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                            fileName
+                        )
                         file.writeBytes(bytes)
                         uri = Uri.fromFile(file)
                     }
 
                     Toast.makeText(applicationContext, "Saved: $fileName", Toast.LENGTH_LONG).show()
 
-                    // Open the "share / print / open with" chooser
                     val intent = Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(uri, "application/pdf")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -273,7 +263,7 @@ class MainActivity : Activity() {
                     val file = java.io.File(dir, fileName)
                     file.writeBytes(bytes)
 
-                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                    val uri = FileProvider.getUriForFile(
                         this@MainActivity,
                         "${packageName}.fileprovider",
                         file
