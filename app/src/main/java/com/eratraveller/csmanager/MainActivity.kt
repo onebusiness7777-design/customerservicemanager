@@ -28,13 +28,19 @@ import android.widget.Toast
 
 class MainActivity : Activity() {
 
+    // ============================================================
+    // Your deployed Google Apps Script Web App URL
+    // ============================================================
     private val appUrl =
         "https://script.google.com/macros/s/AKfycbyKeiq_tE2zNsa2-YQCPJFwlU7nFVh6ed4YM9wuhXdDi5GDWRnQbyc17yl22gmQIE43Jw/exec"
 
+    // Domains the app is allowed to navigate within the WebView itself.
     private val allowedHosts = listOf(
         "script.google.com",
         "script.googleusercontent.com",
         "accounts.google.com",
+        "drive.google.com",
+        "docs.google.com",
         "wa.me",
         "api.whatsapp.com"
     )
@@ -71,27 +77,45 @@ class MainActivity : Activity() {
         settings.domStorageEnabled = true
         settings.databaseEnabled = true
         settings.cacheMode = WebSettings.LOAD_DEFAULT
+
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
+
         settings.setSupportZoom(true)
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
+
         settings.textZoom = 100
+
         settings.allowFileAccess = false
         settings.allowContentAccess = false
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+
         settings.javaScriptCanOpenWindowsAutomatically = true
         settings.setSupportMultipleWindows(false)
 
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 
+        // Allow PDF downloads (HTTP/HTTPS only — blob URLs are not supported by DownloadManager)
         webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
             try {
+                // Guard: DownloadManager only accepts http/https
+                if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                    Toast.makeText(
+                        applicationContext,
+                        "Cannot download this link type.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@DownloadListener
+                }
+
                 val request = android.app.DownloadManager.Request(Uri.parse(url))
                 request.setMimeType(mimetype)
                 val cookies = CookieManager.getInstance().getCookie(url)
-                if (cookies != null) request.addRequestHeader("cookie", cookies)
+                if (cookies != null) {
+                    request.addRequestHeader("cookie", cookies)
+                }
                 request.addRequestHeader("User-Agent", userAgent)
                 val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
                 request.setTitle(fileName)
@@ -100,8 +124,10 @@ class MainActivity : Activity() {
                     android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
                 )
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+
                 val dm = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
                 dm.enqueue(request)
+
                 Toast.makeText(applicationContext, "Downloading $fileName...", Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
                 Toast.makeText(applicationContext, "Download failed: ${e.message}", Toast.LENGTH_LONG).show()
@@ -109,11 +135,16 @@ class MainActivity : Activity() {
         })
 
         webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            override fun shouldOverrideUrlLoading(
+                view: WebView,
+                request: WebResourceRequest
+            ): Boolean {
                 val uri = request.url
                 val host = uri.host ?: ""
+
                 val isAllowed = allowedHosts.any { host == it || host.endsWith(".$it") }
                 if (isAllowed) return false
+
                 return try {
                     startActivity(Intent(Intent.ACTION_VIEW, uri))
                     true
@@ -132,7 +163,11 @@ class MainActivity : Activity() {
                 progressBar.visibility = View.GONE
             }
 
-            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
                 if (request?.isForMainFrame == true) {
                     progressBar.visibility = View.GONE
                     webView.visibility = View.GONE
@@ -142,7 +177,12 @@ class MainActivity : Activity() {
         }
 
         webView.webChromeClient = object : WebChromeClient() {
-            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+            override fun onJsAlert(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                result: JsResult?
+            ): Boolean {
                 AlertDialog.Builder(this@MainActivity)
                     .setMessage(message)
                     .setPositiveButton("OK") { _, _ -> result?.confirm() }
@@ -152,7 +192,12 @@ class MainActivity : Activity() {
                 return true
             }
 
-            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+            override fun onJsConfirm(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                result: JsResult?
+            ): Boolean {
                 AlertDialog.Builder(this@MainActivity)
                     .setMessage(message)
                     .setPositiveButton("OK") { _, _ -> result?.confirm() }
@@ -163,13 +208,21 @@ class MainActivity : Activity() {
                 return true
             }
 
-            override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?): Boolean {
+            override fun onJsPrompt(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                defaultValue: String?,
+                result: JsPromptResult?
+            ): Boolean {
                 val input = EditText(this@MainActivity)
                 input.setText(defaultValue)
                 AlertDialog.Builder(this@MainActivity)
                     .setMessage(message)
                     .setView(input)
-                    .setPositiveButton("OK") { _, _ -> result?.confirm(input.text.toString()) }
+                    .setPositiveButton("OK") { _, _ ->
+                        result?.confirm(input.text.toString())
+                    }
                     .setNegativeButton("Cancel") { _, _ -> result?.cancel() }
                     .setOnCancelListener { result?.cancel() }
                     .setCancelable(false)
