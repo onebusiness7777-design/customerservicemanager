@@ -29,7 +29,7 @@ import java.io.FileOutputStream
 class MainActivity : Activity() {
 
     private val appUrl =
-        "https://script.google.com/macros/s/AKfycbyKeiq_tE2zNsa2-YQCPJFwlU7nFVh6ed4YM9wuhXdDi5GDWRnQbyc17yl22gmQIE43Jw/exec"
+        "https://script.google.com/macros/s/AKfycbwwU4HiopGSm8GJXqIwV1ifjAvyGNBRelmlwGF3mXTQfrqELhUEiomQf6N_EJ-nYS_puQ/exec"
 
     private val allowedHosts = listOf(
         "script.google.com",
