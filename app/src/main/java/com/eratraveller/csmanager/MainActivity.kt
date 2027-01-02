@@ -1,16 +1,22 @@
 package com.eratraveller.csmanager
+
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
 import android.view.KeyEvent
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
+import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.URLUtil
@@ -33,7 +39,7 @@ class MainActivity : Activity() {
     private val appUrl =
         "https://script.google.com/macros/s/AKfycbyKeiq_tE2zNsa2-YQCPJFwlU7nFVh6ed4YM9wuhXdDi5GDWRnQbyc17yl22gmQIE43Jw/exec"
 
-    // Domains the app is allowed to navigate within the WebView itself.
+    // Domains allowed inside the WebView
     private val allowedHosts = listOf(
         "script.google.com",
         "script.googleusercontent.com",
@@ -55,7 +61,7 @@ class MainActivity : Activity() {
         progressBar = findViewById(R.id.progressBar)
         errorView = findViewById(R.id.errorView)
 
-        // Clear old cache so the newest Apps Script deployment loads
+        // Clear old cache so the new Apps Script deployment always loads
         webView.clearCache(true)
         webView.clearHistory()
 
@@ -85,27 +91,32 @@ class MainActivity : Activity() {
 
         settings.textZoom = 100
 
-        settings.allowFileAccess = false
-        settings.allowContentAccess = false
+        settings.allowFileAccess = true
+        settings.allowContentAccess = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
 
         // Allow window.open() and WhatsApp links
         settings.javaScriptCanOpenWindowsAutomatically = true
         settings.setSupportMultipleWindows(false)
 
-        // Enable cookies for Google login
+        // Cookies for Google login
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 
-        // Allow PDF downloads (Print -> PDF)
+        // Add JS bridge: window.AndroidBridge.saveBase64Pdf(fileName, base64)
+        webView.addJavascriptInterface(WebAppInterface(), "AndroidBridge")
+
+        // HTTP/HTTPS download support (for non-blob URLs)
         webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+            if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                Toast.makeText(applicationContext, "Unsupported URL: $url", Toast.LENGTH_SHORT).show()
+                return@DownloadListener
+            }
             try {
                 val request = android.app.DownloadManager.Request(Uri.parse(url))
                 request.setMimeType(mimetype)
                 val cookies = CookieManager.getInstance().getCookie(url)
-                if (cookies != null) {
-                    request.addRequestHeader("cookie", cookies)
-                }
+                if (cookies != null) request.addRequestHeader("cookie", cookies)
                 request.addRequestHeader("User-Agent", userAgent)
                 val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
                 request.setTitle(fileName)
@@ -168,12 +179,7 @@ class MainActivity : Activity() {
         }
 
         webView.webChromeClient = object : WebChromeClient() {
-            override fun onJsAlert(
-                view: WebView?,
-                url: String?,
-                message: String?,
-                result: JsResult?
-            ): Boolean {
+            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
                 AlertDialog.Builder(this@MainActivity)
                     .setMessage(message)
                     .setPositiveButton("OK") { _, _ -> result?.confirm() }
@@ -183,12 +189,7 @@ class MainActivity : Activity() {
                 return true
             }
 
-            override fun onJsConfirm(
-                view: WebView?,
-                url: String?,
-                message: String?,
-                result: JsResult?
-            ): Boolean {
+            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
                 AlertDialog.Builder(this@MainActivity)
                     .setMessage(message)
                     .setPositiveButton("OK") { _, _ -> result?.confirm() }
@@ -200,25 +201,94 @@ class MainActivity : Activity() {
             }
 
             override fun onJsPrompt(
-                view: WebView?,
-                url: String?,
-                message: String?,
-                defaultValue: String?,
-                result: JsPromptResult?
+                view: WebView?, url: String?, message: String?,
+                defaultValue: String?, result: JsPromptResult?
             ): Boolean {
                 val input = EditText(this@MainActivity)
                 input.setText(defaultValue)
                 AlertDialog.Builder(this@MainActivity)
                     .setMessage(message)
                     .setView(input)
-                    .setPositiveButton("OK") { _, _ ->
-                        result?.confirm(input.text.toString())
-                    }
+                    .setPositiveButton("OK") { _, _ -> result?.confirm(input.text.toString()) }
                     .setNegativeButton("Cancel") { _, _ -> result?.cancel() }
                     .setOnCancelListener { result?.cancel() }
                     .setCancelable(false)
                     .show()
                 return true
+            }
+        }
+    }
+
+    /**
+     * JS bridge. From AppUI.html call:
+     *   AndroidBridge.saveBase64Pdf("Receipt_SO123.pdf", base64String)
+     * It saves the PDF to Downloads and opens the system "Open with / Share" chooser.
+     */
+    inner class WebAppInterface {
+
+        @JavascriptInterface
+        fun saveBase64Pdf(fileName: String, base64: String) {
+            runOnUiThread {
+                try {
+                    val bytes = Base64.decode(base64, Base64.DEFAULT)
+
+                    val uri: Uri
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        // Android 10+ : use MediaStore Downloads (no permission needed)
+                        val values = ContentValues().apply {
+                            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                            put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        }
+                        val resolver = contentResolver
+                        uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)!!
+                        resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    } else {
+                        // Older Android
+                        val file = java.io.File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), fileName)
+                        file.writeBytes(bytes)
+                        uri = Uri.fromFile(file)
+                    }
+
+                    Toast.makeText(applicationContext, "Saved: $fileName", Toast.LENGTH_LONG).show()
+
+                    // Open the "share / print / open with" chooser
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/pdf")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(intent, "Open / Print PDF"))
+                } catch (e: Exception) {
+                    Toast.makeText(applicationContext, "Save failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun sharePdfViaWhatsApp(fileName: String, base64: String, phone: String) {
+            runOnUiThread {
+                try {
+                    val bytes = Base64.decode(base64, Base64.DEFAULT)
+                    val dir = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: filesDir
+                    val file = java.io.File(dir, fileName)
+                    file.writeBytes(bytes)
+
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        this@MainActivity,
+                        "${packageName}.fileprovider",
+                        file
+                    )
+
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/pdf"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra("jid", "$phone@s.whatsapp.net")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(intent, "Send PDF via WhatsApp"))
+                } catch (e: Exception) {
+                    Toast.makeText(applicationContext, "Share failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
