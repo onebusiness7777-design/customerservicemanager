@@ -32,7 +32,7 @@ class MainActivity : Activity() {
     // Your deployed Google Apps Script Web App URL
     // ============================================================
     private val appUrl =
-        "https://script.google.com/macros/s/AKfycbzQhCVtWaWRrSC7N-e5KpPOG3PK04gLASzsmX5sDQeNzhw97LMOKnzsYWHVm9Jy8fesTw/exec"
+        "https://script.google.com/macros/s/AKfycbyw2oI8J-E0bV_H3j1zlduZNCdAi250-1_TOXFo0Yj2laojK-QuCUViTUvAhqt3vS7w-w/exec"
 
     // Domains the app is allowed to navigate within the WebView itself.
     private val allowedHosts = listOf(
